@@ -37,7 +37,7 @@ class HeartbeatConfig:
     message: comms.Message
     """A message to be sent periodically as a heartbeat."""
     response_match: Callable[[comms.Message], bool]
-    """A match function to identifer responses to a heartbeat."""
+    """A match function to identify responses to a heartbeat."""
     interval: float = DEFAULT_HEARTBEAT_INTERVAL
     """The interval in seconds at which to send heartbeat messages."""
     timeout: float = DEFAULT_HEARTBEAT_INTERVAL + DEFAULT_HEARTBEAT_RESPONSE_DELAY
