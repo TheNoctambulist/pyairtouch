@@ -103,6 +103,9 @@ class At5Zone(pyairtouch.api.Zone):
         self._supported_power_states = list(_API_ZONE_POWER_MAPPING.keys())
 
         self._subscribers: set[pyairtouch.api.UpdateSubscriber] = set()
+        self._next_status_waiters: set[
+            asyncio.Future[zone_status_msg.ZoneStatusData]
+        ] = set()
 
     async def update_zone_status(
         self, zone_status: zone_status_msg.ZoneStatusData
@@ -113,6 +116,10 @@ class At5Zone(pyairtouch.api.Zone):
 
         old_status = self._zone_status
         self._zone_status = zone_status
+
+        for f in self._next_status_waiters:
+            if not f.done():
+                f.set_result(zone_status)
 
         if old_status != zone_status:
             await _notify_subscribers([s(self.zone_id) for s in self._subscribers])
@@ -188,14 +195,34 @@ class At5Zone(pyairtouch.api.Zone):
 
     @override
     async def set_target_temperature(self, temperature: float) -> None:
-        if not self.has_temp_sensor:
+        if not self.has_temp_sensor or self.target_temperature is None:
             raise ValueError(
                 "Cannot change temperature for zones without a temperature sensor"
             )
-        await self._send_zone_control_message(
-            zone_setting=zone_ctrl_msg.ZoneSetPointControl(
-                round(temperature, ndigits=1)
+
+        rounded_temperature = round(temperature, ndigits=1)
+
+        # Work-around the AirTouch 5 bug where set point changes <1°C are ignored by
+        # first setting the target temperature to the requested value offset by 1.5°C.
+        # A negative offset is used if the target temperature is high to reduce the risk
+        # of clipping at the maximum set point.
+        if abs(rounded_temperature - self.target_temperature) < 1:
+            offset = (
+                1.5
+                if rounded_temperature < 23  # noqa: PLR2004
+                else -1.5
             )
+            f = self._expect_next_status()
+            await self._send_zone_control_message(
+                zone_setting=zone_ctrl_msg.ZoneSetPointControl(
+                    rounded_temperature + offset
+                )
+            )
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(f, timeout=0.5)
+
+        await self._send_zone_control_message(
+            zone_setting=zone_ctrl_msg.ZoneSetPointControl(rounded_temperature)
         )
 
     @override
@@ -215,6 +242,15 @@ class At5Zone(pyairtouch.api.Zone):
     @override
     def unsubscribe(self, subscriber: pyairtouch.api.UpdateSubscriber) -> None:
         self._subscribers.discard(subscriber)
+
+    def _expect_next_status(
+        self,
+    ) -> asyncio.Future[zone_status_msg.ZoneStatusData]:
+        """Register a future to be notified of the next status update."""
+        f = asyncio.get_running_loop().create_future()
+        self._next_status_waiters.add(f)
+        f.add_done_callback(self._next_status_waiters.discard)
+        return f
 
     async def _send_zone_control_message(
         self,
@@ -413,6 +449,9 @@ class At5AirConditioner(pyairtouch.api.AirConditioner):
 
         self._subscribers: set[pyairtouch.api.UpdateSubscriber] = set()
         self._subscribers_ac_state: set[pyairtouch.api.UpdateSubscriber] = set()
+        self._next_status_waiters: set[asyncio.Future[ac_status_msg.AcStatusData]] = (
+            set()
+        )
 
     async def update_ac_status(self, ac_status: ac_status_msg.AcStatusData) -> None:
         """Update the AC Status with new data."""
@@ -421,6 +460,10 @@ class At5AirConditioner(pyairtouch.api.AirConditioner):
 
         old_status = self._ac_status
         self._ac_status = ac_status
+
+        for f in self._next_status_waiters:
+            if not f.done():
+                f.set_result(ac_status)
 
         if old_status != ac_status:
             # Ensure error information is up to date according to the current
@@ -652,6 +695,19 @@ class At5AirConditioner(pyairtouch.api.AirConditioner):
             max(self.min_target_temperature, rounded_temperature),
             self.max_target_temperature,
         )
+        # Work-around the AirTouch 5 bug where set point changes <1°C are ignored by
+        # first setting the target temperature to the requested value offset by 1.5°C.
+        if abs(clipped_temperature - self.target_temperature) < 1:
+            offset = (
+                1.5
+                if clipped_temperature + 1.5 <= self.max_target_temperature
+                else -1.5
+            )
+            f = self._expect_next_status()
+            await self._send_ac_control_message(set_point=clipped_temperature + offset)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(f, timeout=0.5)
+
         await self._send_ac_control_message(set_point=clipped_temperature)
 
     @override
@@ -710,6 +766,13 @@ class At5AirConditioner(pyairtouch.api.AirConditioner):
     @override
     def unsubscribe_ac_state(self, subscriber: pyairtouch.api.UpdateSubscriber) -> None:
         self._subscribers_ac_state.discard(subscriber)
+
+    def _expect_next_status(self) -> asyncio.Future[ac_status_msg.AcStatusData]:
+        """Register a future to be notified of the next status update."""
+        f = asyncio.get_running_loop().create_future()
+        self._next_status_waiters.add(f)
+        f.add_done_callback(self._next_status_waiters.discard)
+        return f
 
     async def _zone_updated(self, _: int) -> None:
         # Notify the interested subscribers when a Zone has been updated
