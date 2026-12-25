@@ -217,6 +217,28 @@ class At4Zone(pyairtouch.api.Zone):
         )
 
     @override
+    async def set_control_method(
+        self, method: pyairtouch.api.ZoneControlMethod
+    ) -> None:
+        if not isinstance(method, pyairtouch.api.ZoneControlMethod):
+            raise TypeError("method must be a ZoneControlMethod")
+        if (
+            method == pyairtouch.api.ZoneControlMethod.TEMPERATURE
+            and not self.has_temp_sensor
+        ):
+            raise ValueError("Temperature control requires a temperature sensor")
+        if method == self.control_method:
+            return
+
+        if method == pyairtouch.api.ZoneControlMethod.DAMPER:
+            await self.set_damper_percentage(self.current_damper_percentage)
+        else:
+            target_temperature = self.target_temperature
+            if target_temperature is None:
+                raise ValueError("Temperature control requires a target temperature")
+            await self.set_target_temperature(target_temperature)
+
+    @override
     def subscribe(self, subscriber: pyairtouch.api.UpdateSubscriber) -> None:
         self._subscribers.add(subscriber)
 

@@ -276,6 +276,20 @@ class Zone(Protocol):
         """
         ...
 
+    async def set_control_method(self, method: ZoneControlMethod) -> None:
+        """Request a change to the zone's control method.
+
+        A valid request for the currently reported method has no effect.
+        Check `control_method` after a zone status update to confirm a change.
+
+        Raises:
+            ValueError: If temperature control is requested without a sensor,
+                or if the controller requires a target temperature and none
+                has been reported.
+            TypeError: If method is not a ZoneControlMethod.
+        """
+        ...
+
     def subscribe(self, subscriber: UpdateSubscriber) -> None:
         """Subscribe to be notified of updates to the zone.
 

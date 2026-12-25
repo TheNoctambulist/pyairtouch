@@ -70,9 +70,26 @@ if __name__ == "__main__":
 
 A more detailed example can be found in [examples/example.py](examples/example.py). The example can be run using the `pdm run example` command.
 
+### Switching a zone's control method
+
+Use `set_control_method()` on an AirTouch 4 or AirTouch 5 zone to switch between
+fixed damper and temperature control. This example switches a connected zone
+to fixed damper control.
+
+```python
+from pyairtouch import ZoneControlMethod
+
+await zone.set_control_method(ZoneControlMethod.DAMPER)
+```
+
+Use `ZoneControlMethod.TEMPERATURE` for zones with a temperature sensor.
+AirTouch 4 resends the current damper opening or the reported target
+temperature, so switching to temperature control requires a reported target.
+AirTouch 5 sends only the method. Check `zone.control_method` after a zone
+status update to confirm the change.
+
 ## Say Thank You
 If you would like to make a donation as appreciation of my work, please use one of the links below:
 
 <a href="https://coindrop.to/thenoctambulist" target="_blank"><img src="https://coindrop.to/embed-button.png" style="border-radius: 10px; height: 57px !important;width: 229px !important;" alt="Coindrop.to me"/></a>
 <a href="https://www.buymeacoffee.com/thenoctambulist" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-blue.png" style="border-radius: 10px; margin-left: 25px" alt="Buy Me A Coffee" height="57px" width="242px"/></a>
-

@@ -8,6 +8,7 @@ from pyairtouch.at5.comms.xC020_zone_ctrl import (
     ZoneControlDecoder,
     ZoneControlEncoder,
     ZoneControlMessage,
+    ZoneControlMethodCommand,
     ZoneDamperControl,
     ZoneIncreaseDecrease,
     ZonePowerControl,
@@ -184,6 +185,48 @@ def generate_header(message: ZoneControlMessage) -> ControlStatusSubHeader:
                 ]
             ),
             bytes((0x00, 0b10100000, 130, 0x00)),
+        ),
+        #
+        # Testing control method with power and settings
+        #
+        (
+            ZoneControlMessage(
+                zone_control=[
+                    ZoneControlData(
+                        zone_number=3,
+                        zone_power=ZonePowerControl.TURN_OFF,
+                        zone_setting=None,
+                        control_method=ZoneControlMethodCommand.CHANGE,
+                    )
+                ]
+            ),
+            b"\x03\x0a\xff\x00",
+        ),
+        (
+            ZoneControlMessage(
+                zone_control=[
+                    ZoneControlData(
+                        zone_number=3,
+                        zone_power=ZonePowerControl.TURN_ON,
+                        zone_setting=ZoneDamperControl(80),
+                        control_method=ZoneControlMethodCommand.DAMPER,
+                    )
+                ]
+            ),
+            b"\x03\x93\x50\x00",
+        ),
+        (
+            ZoneControlMessage(
+                zone_control=[
+                    ZoneControlData(
+                        zone_number=3,
+                        zone_power=ZonePowerControl.TURBO,
+                        zone_setting=ZoneSetPointControl(23.5),
+                        control_method=ZoneControlMethodCommand.TEMPERATURE,
+                    )
+                ]
+            ),
+            b"\x03\xbd\x87\x00",
         ),
         #
         # Testing multiple zones
